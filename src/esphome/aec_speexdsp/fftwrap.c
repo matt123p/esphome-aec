@@ -367,8 +367,14 @@ void *spx_fft_init(int size)
       speex_fatal("ESP-DSP FFT initialization failed");
       return NULL;
    }
-   /* One allocation keeps both hot arrays in internal RAM when possible. */
-   table->mem = (float *)speex_alloc_scratch(2 * size * sizeof(float));
+   /* One allocation keeps both hot arrays in internal RAM when possible. The ESP32-S3
+      aes3 kernels load 128 bits at a time and need 16-byte aligned data. */
+   const size_t mem_bytes = 2 * size * sizeof(float);
+   table->mem = (float *)heap_caps_aligned_alloc(16, mem_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+   if (table->mem == NULL)
+      table->mem = (float *)heap_caps_aligned_alloc(16, mem_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+   if (table->mem != NULL)
+      speexdsp_mem_note_alloc(table->mem, mem_bytes);
    if (table->mem == NULL) {
       speex_free(table);
       speex_fatal("ESP-DSP FFT workspace allocation failed");
